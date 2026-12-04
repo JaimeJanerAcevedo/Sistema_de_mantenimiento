@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
 from app.core.database import create_db_and_tables
@@ -13,6 +14,7 @@ from app.modules.clientes.router import router as clientes_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.notificaciones.router import router as notificaciones_router
 from app.modules.ordenes.router import router as ordenes_router
+
 
 
 @asynccontextmanager
@@ -26,6 +28,10 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse(url="/app")
 
 app.add_middleware(
     CORSMiddleware,
