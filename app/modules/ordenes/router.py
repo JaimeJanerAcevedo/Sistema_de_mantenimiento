@@ -7,6 +7,8 @@ from sqlmodel import Session
 from app.core.database import get_session
 from app.core.security import get_current_user
 from app.modules.auth.models import User
+from app.modules.notificaciones import service as notificaciones_service
+from app.modules.notificaciones.schemas import NotificationType
 from app.modules.ordenes import service
 from app.modules.ordenes.models import OrderItem, OrderStatus, WorkOrder
 from app.modules.ordenes.schemas import (
@@ -16,6 +18,7 @@ from app.modules.ordenes.schemas import (
     WorkOrderCreate,
     WorkOrderResponse,
     WorkOrderStatusUpdate,
+    WorkOrderTransitionResponse,
     WorkOrderUpdate,
 )
 
@@ -125,18 +128,31 @@ def patch_work_order_status(
     )
 
 
-@router.post("/{order_id}/cotizar", response_model=WorkOrderResponse)
+@router.post("/{order_id}/cotizar", response_model=WorkOrderTransitionResponse)
 def quote_work_order(
     order_id: int,
     session: SessionDep,
     current_user: CurrentUserDep,
-) -> WorkOrder:
-    """Transiciona la orden de BORRADOR a COTIZACION."""
-    return service.transition_work_order_status(
+) -> WorkOrderTransitionResponse:
+    """Transiciona la orden a COTIZACION y genera su enlace de WhatsApp y correo."""
+    order = service.transition_work_order_status(
         session,
         owner_id=current_user.id,
         order_id=order_id,
         new_status=OrderStatus.COTIZACION,
+    )
+    notification = notificaciones_service.notify_order_event(
+        session,
+        owner_id=current_user.id,
+        order=order,
+        notification_type=NotificationType.COTIZACION,
+        business_name=current_user.business_name,
+    )
+    order_data = WorkOrderResponse.model_validate(order).model_dump()
+    return WorkOrderTransitionResponse(
+        **order_data,
+        whatsapp_url=notification.whatsapp_url,
+        email_status=notification.email_status,
     )
 
 
@@ -155,18 +171,31 @@ def start_work_order(
     )
 
 
-@router.post("/{order_id}/entregar", response_model=WorkOrderResponse)
+@router.post("/{order_id}/entregar", response_model=WorkOrderTransitionResponse)
 def deliver_work_order(
     order_id: int,
     session: SessionDep,
     current_user: CurrentUserDep,
-) -> WorkOrder:
-    """Transiciona la orden de EN_PROCESO a ENTREGADO."""
-    return service.transition_work_order_status(
+) -> WorkOrderTransitionResponse:
+    """Transiciona la orden a ENTREGADO y dispara la notificación de entrega."""
+    order = service.transition_work_order_status(
         session,
         owner_id=current_user.id,
         order_id=order_id,
         new_status=OrderStatus.ENTREGADO,
+    )
+    notification = notificaciones_service.notify_order_event(
+        session,
+        owner_id=current_user.id,
+        order=order,
+        notification_type=NotificationType.ENTREGA,
+        business_name=current_user.business_name,
+    )
+    order_data = WorkOrderResponse.model_validate(order).model_dump()
+    return WorkOrderTransitionResponse(
+        **order_data,
+        whatsapp_url=notification.whatsapp_url,
+        email_status=notification.email_status,
     )
 
 

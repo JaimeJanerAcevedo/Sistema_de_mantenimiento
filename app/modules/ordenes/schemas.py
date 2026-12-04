@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.notificaciones.schemas import EmailNotificationStatus
 from app.modules.ordenes.models import OrderStatus, PaymentStatus
 
 
@@ -81,3 +82,10 @@ class WorkOrderResponse(WorkOrderBase):
     created_at: datetime
     updated_at: datetime
     items: list[OrderItemResponse] = Field(default_factory=list)
+
+
+class WorkOrderTransitionResponse(WorkOrderResponse):
+    """Esquema de salida al cotizar o entregar una orden junto con su notificación."""
+
+    whatsapp_url: str | None = None
+    email_status: EmailNotificationStatus
