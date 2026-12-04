@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session
 
 from app.core.database import get_session
@@ -36,6 +36,7 @@ def generate_whatsapp_link(
 def notify_work_order(
     order_id: int,
     payload: OrderNotificationRequest,
+    request: Request,
     session: SessionDep,
     current_user: CurrentUserDep,
 ) -> OrderNotificationResult:
@@ -51,4 +52,5 @@ def notify_work_order(
         order=order,
         notification_type=payload.tipo,
         business_name=current_user.business_name,
+        base_url=str(request.base_url).rstrip("/"),
     )

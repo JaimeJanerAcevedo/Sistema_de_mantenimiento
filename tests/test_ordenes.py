@@ -532,3 +532,91 @@ def test_multi_tenant_isolation_between_users(
         ).status_code
         == 404
     )
+
+
+def test_order_pdf_private_public_and_invalid_token(
+    client: TestClient,
+    session: Session,
+) -> None:
+    """Verifica generación de PDF en endpoint privado, público por token y 404 para token inválido."""
+    _, headers_a = _create_user_and_headers(
+        session,
+        email="taller_pdf@example.com",
+        business_name="Taller Mecánico PDF",
+    )
+    _, headers_b = _create_user_and_headers(
+        session,
+        email="otro_taller_pdf@example.com",
+        business_name="Otro Taller",
+    )
+
+    client_id, asset_id = _create_client_and_asset(
+        client,
+        headers_a,
+        full_name="Andrés Felipe Castro",
+        plate_or_serial="PDF99X",
+    )
+
+    create_resp = client.post(
+        "/api/ordenes",
+        json={
+            "client_id": client_id,
+            "asset_id": asset_id,
+            "titulo": "Mantenimiento integral y frenos",
+            "diagnostico_general": "Desgaste en pastillas delanteras y cambio de aceite requerido.",
+            "items": [
+                {
+                    "nombre": "Cambio de aceite sintético",
+                    "descripcion": "Aceite 10W40 + filtro original",
+                    "precio": 95000.0,
+                },
+                {
+                    "nombre": "Pastillas de freno",
+                    "descripcion": "Juego delantero cerámico",
+                    "precio": 120000.0,
+                },
+            ],
+        },
+        headers=headers_a,
+    )
+    assert create_resp.status_code == 201
+    order = create_resp.json()
+    order_id = order["id"]
+    public_token = order["public_token"]
+    assert isinstance(public_token, str) and len(public_token) >= 16
+
+    # 1. Endpoint privado (con JWT del propietario)
+    private_pdf = client.get(f"/api/ordenes/{order_id}/pdf", headers=headers_a)
+    assert private_pdf.status_code == 200
+    assert private_pdf.headers["content-type"].startswith("application/pdf")
+    assert private_pdf.content.startswith(b"%PDF")
+
+    # Otro tenant no puede descargar el PDF por el endpoint privado
+    forbidden_pdf = client.get(f"/api/ordenes/{order_id}/pdf", headers=headers_b)
+    assert forbidden_pdf.status_code == 404
+
+    # 2. Endpoint público por public_token (sin JWT)
+    public_pdf = client.get(f"/api/ordenes/public/{public_token}/pdf")
+    assert public_pdf.status_code == 200
+    assert public_pdf.headers["content-type"].startswith("application/pdf")
+    assert public_pdf.content.startswith(b"%PDF")
+
+    # 3. Enlace PDF incluido en WhatsApp al cotizar y al entregar
+    quote_resp = client.post(f"/api/ordenes/{order_id}/cotizar", headers=headers_a)
+    assert quote_resp.status_code == 200
+    assert f"/api/ordenes/public/{public_token}/pdf" in (quote_resp.json()["whatsapp_url"] or "")
+
+    assert client.post(f"/api/ordenes/{order_id}/iniciar", headers=headers_a).status_code == 200
+    deliver_resp = client.post(f"/api/ordenes/{order_id}/entregar", headers=headers_a)
+    assert deliver_resp.status_code == 200
+    assert f"/api/ordenes/public/{public_token}/pdf" in (deliver_resp.json()["whatsapp_url"] or "")
+
+    # Recibo de entrega también genera PDF válido por token público
+    delivered_pdf = client.get(f"/api/ordenes/public/{public_token}/pdf")
+    assert delivered_pdf.status_code == 200
+    assert delivered_pdf.headers["content-type"].startswith("application/pdf")
+    assert delivered_pdf.content.startswith(b"%PDF")
+
+    # 4. Token inventado devuelve 404
+    invalid_pdf = client.get("/api/ordenes/public/token-inventado-inexistente-123/pdf")
+    assert invalid_pdf.status_code == 404

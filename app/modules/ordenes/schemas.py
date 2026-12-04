@@ -76,6 +76,7 @@ class WorkOrderResponse(WorkOrderBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    public_token: str
     owner_id: int
     precio_total: float
     estado: OrderStatus

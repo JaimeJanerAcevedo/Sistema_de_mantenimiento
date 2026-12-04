@@ -8,6 +8,7 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "Sistema de Gestión de Mantenimiento"
     DEBUG: bool = True
+    BASE_URL: str = "http://localhost:8000"
 
     # Seguridad JWT
     SECRET_KEY: str = "dev-secret-key-change-in-production"

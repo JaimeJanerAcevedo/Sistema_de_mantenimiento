@@ -2,7 +2,7 @@
  * ordenes.js — Vista 3: Órdenes de Trabajo, filtros combinables, editor dinámico de ítems y flujo WhatsApp.
  */
 
-import { api } from "./api.js";
+import { api, getToken } from "./api.js";
 import {
   escapeHtml,
   formatCurrency,
@@ -334,7 +334,16 @@ function renderOrderCard(order) {
           ${renderWorkflowButtons(order)}
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-download-pdf="${order.id}"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:border-slate-900 hover:bg-slate-900 hover:text-white text-xs font-semibold text-slate-700 transition"
+            title="Descargar PDF de la orden"
+          >
+            ${pdfIcon()}
+            Descargar PDF
+          </button>
           <button
             type="button"
             data-toggle-payment="${order.id}"
@@ -433,6 +442,10 @@ function renderWorkflowButtons(order) {
 function bindOrderCardEvents(container) {
   container.querySelectorAll("[data-edit-order]").forEach((btn) => {
     btn.addEventListener("click", () => openOrderModal(Number(btn.dataset.editOrder)));
+  });
+
+  container.querySelectorAll("[data-download-pdf]").forEach((btn) => {
+    btn.addEventListener("click", () => handleDownloadPdf(Number(btn.dataset.downloadPdf), btn));
   });
 
   container.querySelectorAll("[data-action-cotizar]").forEach((btn) => {
@@ -560,6 +573,40 @@ async function handleResendWhatsApp(orderId, tipo, btn) {
   }
 }
 
+async function handleDownloadPdf(orderId, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const token = getToken();
+    const response = await fetch(`/api/ordenes/${orderId}/pdf`, {
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+      throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente.");
+    }
+    if (!response.ok) {
+      throw new Error("No se pudo generar el PDF de la orden.");
+    }
+
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `orden_${orderId}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    showToast(`PDF de la orden #${orderId} descargado.`, "success");
+  } catch (error) {
+    showToast(error.message || "Error al descargar el PDF.", "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function refreshActiveView() {
   if (document.getElementById("ordenes-list-container")) {
     await fetchAndRenderOrders();
@@ -623,6 +670,14 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
                 </div>
                 <div id="modal-workflow-actions" class="flex flex-wrap items-center gap-2">
                   ${renderWorkflowButtons(order)}
+                  <button
+                    type="button"
+                    data-download-pdf="${order.id}"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:border-slate-900 hover:bg-slate-900 hover:text-white text-xs font-semibold text-slate-700 transition"
+                  >
+                    ${pdfIcon()}
+                    Descargar PDF
+                  </button>
                 </div>
               </div>
             `
@@ -1169,6 +1224,9 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
     modalWorkflow.querySelector("[data-action-resend]")?.addEventListener("click", async (e) => {
       await handleResendWhatsApp(order.id, e.currentTarget.dataset.resendType, e.currentTarget);
     });
+    modalWorkflow.querySelector("[data-download-pdf]")?.addEventListener("click", async (e) => {
+      await handleDownloadPdf(order.id, e.currentTarget);
+    });
   }
 
   form?.addEventListener("submit", async (e) => {
@@ -1298,6 +1356,10 @@ function renderEmptyOrders(hasFilters) {
       </button>
     </div>
   `;
+}
+
+function pdfIcon() {
+  return `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m.75 12 3 3m0 0 3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/></svg>`;
 }
 
 function whatsappIcon() {

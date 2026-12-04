@@ -1,6 +1,7 @@
+import secrets
 from collections.abc import Generator
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.core.config import settings
@@ -29,6 +30,32 @@ def create_db_and_tables() -> None:
     from app.modules.ordenes.models import OrderItem, WorkOrder  # noqa: F401
 
     SQLModel.metadata.create_all(engine)
+    _ensure_sqlite_work_order_public_token()
+
+
+def _ensure_sqlite_work_order_public_token() -> None:
+    """Agrega y rellena la columna public_token en bases SQLite existentes sin pérdida de datos."""
+    if not settings.DATABASE_URL.startswith("sqlite"):
+        return
+
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(work_orders)")).fetchall()]
+        if not cols or "public_token" in cols:
+            return
+
+        conn.execute(text("ALTER TABLE work_orders ADD COLUMN public_token VARCHAR(64)"))
+        order_ids = [row[0] for row in conn.execute(text("SELECT id FROM work_orders")).fetchall()]
+        for order_id in order_ids:
+            conn.execute(
+                text("UPDATE work_orders SET public_token = :token WHERE id = :id"),
+                {"token": secrets.token_urlsafe(16), "id": order_id},
+            )
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_work_orders_public_token "
+                "ON work_orders (public_token)"
+            )
+        )
 
 
 def get_session() -> Generator[Session]:

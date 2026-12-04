@@ -123,6 +123,19 @@ def get_work_order(session: Session, owner_id: int, order_id: int) -> WorkOrder:
     return order
 
 
+def get_work_order_by_public_token(session: Session, public_token: str) -> WorkOrder:
+    """Obtiene una orden públicamente mediante su public_token único."""
+    order = session.exec(
+        select(WorkOrder).where(WorkOrder.public_token == public_token)
+    ).first()
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Orden de mantenimiento no encontrada",
+        )
+    return order
+
+
 def create_work_order(
     session: Session,
     owner_id: int,

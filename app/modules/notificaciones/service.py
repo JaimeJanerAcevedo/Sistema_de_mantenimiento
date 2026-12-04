@@ -43,16 +43,24 @@ def _format_asset_label(asset: Asset | None) -> str:
     return f"{label} ({asset.plate_or_serial})"
 
 
+def _build_public_pdf_url(order: WorkOrder, base_url: str | None = None) -> str:
+    """Construye la URL pública de descarga del PDF de la orden."""
+    resolved_base = (base_url or settings.BASE_URL).rstrip("/")
+    return f"{resolved_base}/api/ordenes/public/{order.public_token}/pdf"
+
+
 def build_order_notification_message(
     order: WorkOrder,
     client: Client,
     notification_type: NotificationType,
     asset: Asset | None = None,
     business_name: str | None = None,
+    base_url: str | None = None,
 ) -> str:
     """Genera el texto de notificación para cotización o entrega de una orden."""
     header_business = f" de {business_name}" if business_name else ""
     asset_label = _format_asset_label(asset)
+    pdf_url = _build_public_pdf_url(order, base_url=base_url)
 
     if notification_type == NotificationType.COTIZACION:
         lines = [
@@ -73,6 +81,7 @@ def build_order_notification_message(
             lines.append("- Sin ítems registrados")
         lines.append(f"Total: {_format_currency(order.precio_total)}")
         lines.append("Por favor confírmanos si apruebas la cotización para iniciar el trabajo.")
+        lines.append(f"Ver/descargar cotización en PDF: {pdf_url}")
         return "\n".join(lines)
 
     lines = [
@@ -85,6 +94,7 @@ def build_order_notification_message(
     if order.link_pago:
         lines.append(f"Enlace de pago: {order.link_pago}")
     lines.append("¡Gracias por confiar en nosotros!")
+    lines.append(f"Ver/descargar recibo en PDF: {pdf_url}")
     return "\n".join(lines)
 
 
@@ -94,6 +104,7 @@ def generate_order_whatsapp_link(
     notification_type: NotificationType,
     asset: Asset | None = None,
     business_name: str | None = None,
+    base_url: str | None = None,
 ) -> tuple[str | None, str]:
     """Genera el enlace formateado de WhatsApp y el mensaje para una orden."""
     message = build_order_notification_message(
@@ -102,6 +113,7 @@ def generate_order_whatsapp_link(
         notification_type=notification_type,
         asset=asset,
         business_name=business_name,
+        base_url=base_url,
     )
     if not client.phone:
         return None, message
@@ -171,6 +183,7 @@ def notify_order_event(
     order: WorkOrder,
     notification_type: NotificationType,
     business_name: str | None = None,
+    base_url: str | None = None,
 ) -> OrderNotificationResult:
     """Genera el enlace de WhatsApp y envía el correo para un evento de orden."""
     client = clientes_service.get_client(
@@ -193,6 +206,7 @@ def notify_order_event(
         notification_type=notification_type,
         asset=asset,
         business_name=business_name,
+        base_url=base_url,
     )
 
     if notification_type == NotificationType.COTIZACION:

@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime
 from enum import Enum
 
@@ -26,6 +27,12 @@ class WorkOrder(SQLModel, table=True):
     __tablename__ = "work_orders"
 
     id: int | None = Field(default=None, primary_key=True)
+    public_token: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(16),
+        unique=True,
+        index=True,
+        max_length=64,
+    )
     owner_id: int = Field(foreign_key="users.id", index=True)
     client_id: int = Field(foreign_key="clients.id", index=True)
     asset_id: int | None = Field(default=None, foreign_key="assets.id", index=True)
@@ -50,6 +57,12 @@ class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
 
     id: int | None = Field(default=None, primary_key=True)
+    public_token: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(16),
+        unique=True,
+        index=True,
+        max_length=64,
+    )
     owner_id: int = Field(foreign_key="users.id", index=True)
     order_id: int = Field(foreign_key="work_orders.id", index=True)
     nombre: str = Field(max_length=150)
