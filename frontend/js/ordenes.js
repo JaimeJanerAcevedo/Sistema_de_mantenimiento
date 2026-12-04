@@ -590,31 +590,20 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
     return;
   }
 
-  if (clients.length === 0) {
-    const closeNoClients = openModal({
-      title: "Primero registra un cliente",
-      subtitle: "Para crear una orden de trabajo necesitas asociarla a un cliente.",
-      maxWidth: "max-w-md",
-      bodyHtml: `
-        <div class="text-center py-4 space-y-4">
-          <p class="text-sm text-slate-600">Aún no tienes clientes en tu taller. Ve a la sección de Clientes para crear el primero.</p>
-          <div class="flex justify-center gap-2">
-            <button type="button" data-close-empty class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cerrar</button>
-            <button type="button" id="go-create-client-btn" class="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold">Ir a Clientes</button>
-          </div>
-        </div>
-      `,
-    });
-    document.querySelector("[data-close-empty]")?.addEventListener("click", closeNoClients);
-    document.getElementById("go-create-client-btn")?.addEventListener("click", () => {
-      closeNoClients();
-      callbacks.onGoToClientes();
-    });
-    return;
-  }
-
-  const initialClientId = order ? order.client_id : presetClientId || clients[0].id;
+  const initialClientId = order ? order.client_id : presetClientId || (clients[0]?.id ?? null);
   const originalItems = order ? order.items || [] : [];
+
+  const renderClientOptions = (list, selectedId) => {
+    if (!list.length) {
+      return `<option value="">Sin clientes — usa "+ Nuevo cliente"</option>`;
+    }
+    return list
+      .map(
+        (c) =>
+          `<option value="${c.id}" ${Number(c.id) === Number(selectedId) ? "selected" : ""}>${escapeHtml(c.full_name)}${c.phone ? ` (${escapeHtml(c.phone)})` : ""}</option>`
+      )
+      .join("");
+  };
 
   const closeModal = openModal({
     title: isEdit ? `Orden #${order.id} — Editar y Gestionar` : "Nueva Orden de Trabajo",
@@ -640,33 +629,156 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
             : ""
         }
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <div>
-            <label for="order-client-select" class="block text-sm font-medium text-slate-700 mb-1">Cliente *</label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="order-client-select" class="block text-sm font-medium text-slate-700">Cliente *</label>
+              <button
+                type="button"
+                id="toggle-quick-client-btn"
+                class="text-xs font-semibold text-orange-600 hover:text-orange-700 transition"
+              >
+                + Nuevo cliente
+              </button>
+            </div>
             <select
               id="order-client-select"
               name="client_id"
               required
               class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
             >
-              ${clients
-                .map(
-                  (c) =>
-                    `<option value="${c.id}" ${c.id === initialClientId ? "selected" : ""}>${escapeHtml(c.full_name)}${c.phone ? ` (${escapeHtml(c.phone)})` : ""}</option>`
-                )
-                .join("")}
+              ${renderClientOptions(clients, initialClientId)}
             </select>
+
+            <!-- Sub-panel compacto: Crear Cliente rápido -->
+            <div id="quick-client-panel" class="hidden mt-2.5 p-3.5 rounded-xl bg-orange-50/70 border border-orange-200 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800">Registro rápido de cliente</span>
+                <button type="button" id="quick-client-cancel" class="text-xs text-slate-500 hover:text-slate-800">Cerrar</button>
+              </div>
+              <div>
+                <label for="quick-client-name" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Nombre completo *</label>
+                <input
+                  id="quick-client-name"
+                  type="text"
+                  maxlength="150"
+                  placeholder="Ej. Juan Carlos Rodríguez"
+                  class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+              <div>
+                <label for="quick-client-phone" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Celular / WhatsApp *</label>
+                <input
+                  id="quick-client-phone"
+                  type="tel"
+                  maxlength="30"
+                  placeholder="Ej. +57 310 555 1234"
+                  class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+              <div>
+                <label for="quick-client-email" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Correo electrónico (opcional)</label>
+                <input
+                  id="quick-client-email"
+                  type="email"
+                  maxlength="255"
+                  placeholder="cliente@correo.com"
+                  class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+              <div class="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  id="quick-client-save"
+                  class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shadow-sm transition disabled:opacity-60"
+                >
+                  Guardar cliente
+                </button>
+              </div>
+            </div>
           </div>
 
           <div>
-            <label for="order-asset-select" class="block text-sm font-medium text-slate-700 mb-1">Vehículo / Equipo</label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="order-asset-select" class="block text-sm font-medium text-slate-700">Vehículo / Equipo</label>
+              <button
+                type="button"
+                id="toggle-quick-asset-btn"
+                ${initialClientId ? "" : "disabled"}
+                class="text-xs font-semibold text-orange-600 hover:text-orange-700 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+              >
+                + Nuevo vehículo
+              </button>
+            </div>
             <select
               id="order-asset-select"
               name="asset_id"
               class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
             >
-              <option value="">Cargando equipos...</option>
+              <option value="">${initialClientId ? "Cargando equipos..." : "Selecciona un cliente primero"}</option>
             </select>
+
+            <!-- Sub-panel compacto: Crear Vehículo/Equipo rápido -->
+            <div id="quick-asset-panel" class="hidden mt-2.5 p-3.5 rounded-xl bg-slate-100/90 border border-slate-300 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800">Registro rápido de vehículo / equipo</span>
+                <button type="button" id="quick-asset-cancel" class="text-xs text-slate-500 hover:text-slate-800">Cerrar</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="quick-asset-type" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Tipo</label>
+                  <select
+                    id="quick-asset-type"
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  >
+                    <option value="Moto">Moto</option>
+                    <option value="Automóvil">Automóvil</option>
+                    <option value="Equipo">Equipo</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="quick-asset-plate" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Placa / Serial *</label>
+                  <input
+                    id="quick-asset-plate"
+                    type="text"
+                    maxlength="100"
+                    placeholder="Ej. ABC-123"
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs uppercase focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="quick-asset-brand" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Marca *</label>
+                  <input
+                    id="quick-asset-brand"
+                    type="text"
+                    maxlength="100"
+                    placeholder="Ej. Yamaha"
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  />
+                </div>
+                <div>
+                  <label for="quick-asset-model" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Modelo *</label>
+                  <input
+                    id="quick-asset-model"
+                    type="text"
+                    maxlength="100"
+                    placeholder="Ej. FZ-25"
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  />
+                </div>
+              </div>
+              <div class="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  id="quick-asset-save"
+                  class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition disabled:opacity-60"
+                >
+                  Guardar vehículo
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -768,11 +880,34 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
   const itemsList = document.getElementById("order-items-list");
   const liveTotalEl = document.getElementById("order-live-total");
 
+  const toggleQuickClientBtn = document.getElementById("toggle-quick-client-btn");
+  const quickClientPanel = document.getElementById("quick-client-panel");
+  const quickClientCancelBtn = document.getElementById("quick-client-cancel");
+  const quickClientSaveBtn = document.getElementById("quick-client-save");
+
+  const toggleQuickAssetBtn = document.getElementById("toggle-quick-asset-btn");
+  const quickAssetPanel = document.getElementById("quick-asset-panel");
+  const quickAssetCancelBtn = document.getElementById("quick-asset-cancel");
+  const quickAssetSaveBtn = document.getElementById("quick-asset-save");
+
+  const updateQuickAssetAvailability = () => {
+    const hasClient = Boolean(clientSelect?.value);
+    if (toggleQuickAssetBtn) toggleQuickAssetBtn.disabled = !hasClient;
+    if (!hasClient) {
+      quickAssetPanel?.classList.add("hidden");
+    }
+  };
+
   const loadClientAssets = async (clientId, selectedAssetId = null) => {
     if (!assetSelect) return;
+    if (!clientId) {
+      assetSelect.innerHTML = `<option value="">Selecciona un cliente primero</option>`;
+      return;
+    }
     assetSelect.innerHTML = `<option value="">Cargando equipos...</option>`;
     try {
       const assets = await api.get(`/api/clientes/${clientId}/assets`);
+      assets.forEach((a) => assetsMap.set(a.id, a));
       if (assets.length === 0) {
         assetSelect.innerHTML = `<option value="">Sin vehículo/equipo asignado</option>`;
         return;
@@ -782,7 +917,7 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
         ${assets
           .map(
             (a) =>
-              `<option value="${a.id}" ${a.id === selectedAssetId ? "selected" : ""}>${escapeHtml(a.asset_type)} — ${escapeHtml(a.brand)} ${escapeHtml(a.model)} (${escapeHtml(a.plate_or_serial)})</option>`
+              `<option value="${a.id}" ${Number(a.id) === Number(selectedAssetId) ? "selected" : ""}>${escapeHtml(a.asset_type)} — ${escapeHtml(a.brand)} ${escapeHtml(a.model)} (${escapeHtml(a.plate_or_serial)})</option>`
           )
           .join("")}
       `;
@@ -877,10 +1012,140 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
   recalculateLiveTotal();
 
   // Cargar equipos del cliente seleccionado
+  updateQuickAssetAvailability();
   await loadClientAssets(initialClientId, order?.asset_id ?? null);
 
   clientSelect?.addEventListener("change", () => {
-    loadClientAssets(Number(clientSelect.value), null);
+    updateQuickAssetAvailability();
+    quickAssetPanel?.classList.add("hidden");
+    loadClientAssets(clientSelect.value ? Number(clientSelect.value) : null, null);
+  });
+
+  // --- Creación rápida de Cliente ---
+  toggleQuickClientBtn?.addEventListener("click", () => {
+    const willOpen = quickClientPanel?.classList.contains("hidden");
+    quickClientPanel?.classList.toggle("hidden");
+    if (willOpen) {
+      document.getElementById("quick-client-name")?.focus();
+    }
+  });
+
+  quickClientCancelBtn?.addEventListener("click", () => {
+    quickClientPanel?.classList.add("hidden");
+  });
+
+  quickClientSaveBtn?.addEventListener("click", async () => {
+    const nameInput = document.getElementById("quick-client-name");
+    const phoneInput = document.getElementById("quick-client-phone");
+    const emailInput = document.getElementById("quick-client-email");
+
+    const full_name = nameInput?.value.trim() || "";
+    const phone = phoneInput?.value.trim() || "";
+    const email = emailInput?.value.trim() || null;
+
+    if (full_name.length < 2) {
+      showToast("Ingresa el nombre completo del cliente (mínimo 2 caracteres).", "warning");
+      nameInput?.focus();
+      return;
+    }
+    if (!phone) {
+      showToast("Ingresa el número de celular / WhatsApp del cliente.", "warning");
+      phoneInput?.focus();
+      return;
+    }
+
+    quickClientSaveBtn.disabled = true;
+    try {
+      const created = await api.post("/api/clientes", { full_name, phone, email });
+      const updatedClients = await api.get("/api/clientes");
+      clientsMap = new Map(updatedClients.map((c) => [c.id, c]));
+
+      if (clientSelect) {
+        clientSelect.innerHTML = renderClientOptions(updatedClients, created.id);
+        clientSelect.value = String(created.id);
+      }
+
+      if (nameInput) nameInput.value = "";
+      if (phoneInput) phoneInput.value = "";
+      if (emailInput) emailInput.value = "";
+      quickClientPanel?.classList.add("hidden");
+
+      updateQuickAssetAvailability();
+      await loadClientAssets(created.id, null);
+      showToast(`Cliente "${created.full_name}" creado y seleccionado.`, "success");
+    } catch (error) {
+      showToast(error.message || "No se pudo crear el cliente.", "error");
+    } finally {
+      quickClientSaveBtn.disabled = false;
+    }
+  });
+
+  // --- Creación rápida de Vehículo / Equipo ---
+  toggleQuickAssetBtn?.addEventListener("click", () => {
+    if (!clientSelect?.value) {
+      showToast("Primero selecciona o crea un cliente.", "warning");
+      return;
+    }
+    const willOpen = quickAssetPanel?.classList.contains("hidden");
+    quickAssetPanel?.classList.toggle("hidden");
+    if (willOpen) {
+      document.getElementById("quick-asset-plate")?.focus();
+    }
+  });
+
+  quickAssetCancelBtn?.addEventListener("click", () => {
+    quickAssetPanel?.classList.add("hidden");
+  });
+
+  quickAssetSaveBtn?.addEventListener("click", async () => {
+    const clientId = clientSelect?.value ? Number(clientSelect.value) : null;
+    if (!clientId) {
+      showToast("Selecciona un cliente antes de agregar un vehículo.", "warning");
+      return;
+    }
+
+    const typeInput = document.getElementById("quick-asset-type");
+    const plateInput = document.getElementById("quick-asset-plate");
+    const brandInput = document.getElementById("quick-asset-brand");
+    const modelInput = document.getElementById("quick-asset-model");
+
+    const asset_type = typeInput?.value || "Moto";
+    const plate_or_serial = plateInput?.value.trim() || "";
+    const brand = brandInput?.value.trim() || "";
+    const model = modelInput?.value.trim() || "";
+
+    if (!plate_or_serial) {
+      showToast("Ingresa la placa o serial del vehículo/equipo.", "warning");
+      plateInput?.focus();
+      return;
+    }
+    if (!brand || !model) {
+      showToast("Ingresa la marca y el modelo del vehículo/equipo.", "warning");
+      (!brand ? brandInput : modelInput)?.focus();
+      return;
+    }
+
+    quickAssetSaveBtn.disabled = true;
+    try {
+      const createdAsset = await api.post(`/api/clientes/${clientId}/assets`, {
+        asset_type,
+        plate_or_serial,
+        brand,
+        model,
+      });
+
+      if (plateInput) plateInput.value = "";
+      if (brandInput) brandInput.value = "";
+      if (modelInput) modelInput.value = "";
+      quickAssetPanel?.classList.add("hidden");
+
+      await loadClientAssets(clientId, createdAsset.id);
+      showToast(`Vehículo "${createdAsset.brand} ${createdAsset.model}" agregado y seleccionado.`, "success");
+    } catch (error) {
+      showToast(error.message || "No se pudo registrar el vehículo/equipo.", "error");
+    } finally {
+      quickAssetSaveBtn.disabled = false;
+    }
   });
 
   document.getElementById("add-order-item-btn")?.addEventListener("click", () => addItemRow());
@@ -930,6 +1195,11 @@ export async function openOrderModal(orderId = null, presetClientId = null) {
         descripcion,
         precio: Math.round(precioVal * 100) / 100,
       });
+    }
+
+    if (!clientSelect?.value) {
+      showToast("Selecciona o registra un cliente antes de guardar la orden.", "warning");
+      return;
     }
 
     const basePayload = {

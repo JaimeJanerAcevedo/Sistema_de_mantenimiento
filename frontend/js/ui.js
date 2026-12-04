@@ -181,7 +181,7 @@ export function openModal({ title, subtitle = "", bodyHtml, maxWidth = "max-w-2x
   document.addEventListener("keydown", handleEsc);
 
   const overlay = root.querySelector("#active-modal-overlay");
-  overlay?.addEventListener("click", (e) => {
+  overlay?.addEventListener("mousedown", (e) => {
     if (e.target === overlay) closeModal();
   });
   root.querySelectorAll("[data-modal-close]").forEach((btn) => {
