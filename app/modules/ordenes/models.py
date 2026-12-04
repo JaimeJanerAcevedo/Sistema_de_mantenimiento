@@ -5,38 +5,37 @@ from sqlmodel import Field, Relationship, SQLModel
 
 
 class OrderStatus(str, Enum):
-    PENDING = "pendiente"
-    IN_PROGRESS = "en_proceso"
-    COMPLETED = "completada"
-    DELIVERED = "entregada"
-    CANCELLED = "cancelada"
+    """Estados válidos en el ciclo de vida de una orden de mantenimiento."""
+
+    BORRADOR = "BORRADOR"
+    COTIZACION = "COTIZACION"
+    EN_PROCESO = "EN_PROCESO"
+    ENTREGADO = "ENTREGADO"
 
 
-class ItemType(str, Enum):
-    LABOR = "mano_de_obra"
-    PART = "repuesto"
-    OTHER = "otro"
+class PaymentStatus(str, Enum):
+    """Estados de pago de una orden de mantenimiento."""
+
+    NO_PAGADO = "NO_PAGADO"
+    PAGADO = "PAGADO"
 
 
 class WorkOrder(SQLModel, table=True):
-    """Orden de mantenimiento asociada a un cliente y equipo, aislada por owner_id."""
+    """Orden de mantenimiento asociada a un cliente y equipo opcional, aislada por owner_id."""
 
     __tablename__ = "work_orders"
 
     id: int | None = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="users.id", index=True)
     client_id: int = Field(foreign_key="clients.id", index=True)
-    asset_id: int = Field(foreign_key="assets.id", index=True)
-    order_number: str | None = Field(default=None, index=True, max_length=50)
-    status: OrderStatus = Field(default=OrderStatus.PENDING, index=True)
-    description: str = Field(default="")
-    diagnosis: str | None = Field(default=None)
-    mileage_or_hours: int | None = Field(default=None)
-    total_amount: float = Field(default=0.0)
-    entry_date: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    estimated_delivery_date: datetime | None = Field(default=None)
-    completed_at: datetime | None = Field(default=None)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    asset_id: int | None = Field(default=None, foreign_key="assets.id", index=True)
+    titulo: str = Field(max_length=200)
+    diagnostico_general: str | None = Field(default=None)
+    precio_total: float = Field(default=0.0)
+    estado: OrderStatus = Field(default=OrderStatus.BORRADOR, index=True)
+    estado_pago: PaymentStatus = Field(default=PaymentStatus.NO_PAGADO)
+    link_pago: str | None = Field(default=None, max_length=500)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC), index=True)
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     items: list[OrderItem] = Relationship(
@@ -46,17 +45,15 @@ class WorkOrder(SQLModel, table=True):
 
 
 class OrderItem(SQLModel, table=True):
-    """Ítem desglosado (mano de obra, repuesto u otro) de una orden de mantenimiento."""
+    """Ítem desglosado perteneciente a una orden de mantenimiento."""
 
     __tablename__ = "order_items"
 
     id: int | None = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="users.id", index=True)
-    work_order_id: int = Field(foreign_key="work_orders.id", index=True)
-    item_type: ItemType = Field(default=ItemType.LABOR)
-    description: str = Field(max_length=255)
-    quantity: float = Field(default=1.0)
-    unit_price: float = Field(default=0.0)
-    subtotal: float = Field(default=0.0)
+    order_id: int = Field(foreign_key="work_orders.id", index=True)
+    nombre: str = Field(max_length=150)
+    descripcion: str | None = Field(default=None)
+    precio: float = Field(default=0.0)
 
     work_order: WorkOrder | None = Relationship(back_populates="items")
